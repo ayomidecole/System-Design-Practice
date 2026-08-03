@@ -2,12 +2,11 @@
 
 ## Goal
 
-Build a small, runnable Go API for creating events and registering attendees. This is
-the first complete-system practice project: models, services, tests, Gin handlers, and
-application wiring will be added in deliberately small steps.
+Build a runnable Go API for creating events and registering attendees. Models, services,
+tests, Gin handlers, and application wiring are added through deliberately small steps.
 
-Detailed instructions for the active step remain in this file. Documentation links and
-supplemental teaching explanations are provided in the Codex chat for easier access.
+Detailed instructions for the active step remain here. Documentation links and
+supplemental explanations are provided in Codex chat.
 
 ## System mental model
 
@@ -16,54 +15,45 @@ HTTP request
     ↓
 handler       translates HTTP and JSON
     ↓
-service       coordinates the use case and applies registration rules
+service       coordinates use cases and business rules
     ↓
 store         owns saved events and registrations
     ↓
-model         defines stable business data and invariants
+model         defines stable business data and construction invariants
 ```
 
-Dependencies point toward business concepts. The model package must not know about Gin,
-JSON requests, HTTP status codes, or storage details.
+Dependencies point toward business concepts. Models do not know about Gin, JSON, HTTP,
+or storage. Services depend on narrow consumer-owned store contracts.
 
 ## Code organization
 
-Go organizes encapsulation primarily by package; files within one folder compile
-together. Cohesive responsibilities still get clearly named files:
-
 ```text
-model/event.go                    Event and its construction rules
-model/registration.go             Registration and its construction rules
-service/registration_service.go   Registration workflow and store coordination
+model/event.go                    Event and construction rules
+model/registration.go             Registration and construction rules
+service/registration_service.go   Registration workflow and store contracts
 handler/event_handler.go          Event HTTP translation
 handler/registration_handler.go   Registration HTTP translation
 main.go                           Dependency construction and server startup
 ```
 
-Model constructors protect model invariants. Services coordinate workflows across
-models and dependencies. Handlers translate transport-specific inputs and outputs.
-
 ## Project behavior
 
-The completed API will:
-
-- create and retrieve an event with a fixed attendee capacity;
-- register an attendee for an event;
-- reject invalid events, missing events, duplicate registrations, and full events;
-- expose documented JSON and HTTP contracts;
-- run locally with automated service and handler tests.
+The completed API will create and retrieve events, register attendees, reject invalid or
+missing events, prevent duplicate and over-capacity registration, expose documented JSON
+and HTTP contracts, and run locally with automated tests.
 
 PostgreSQL, authentication, payments, queues, caching, and distributed coordination are
 outside this project's scope.
 
-## Model contracts
+## Completed contracts
 
-`NewEvent` rejects an empty ID, empty name, or non-positive capacity. `NewRegistration`
-rejects an empty event ID or attendee ID. Construction failures return the model's zero
-value and a named error.
-
-A registration stores `EventID` rather than embedding an `Event`. The event owns its
-name and capacity; the registration owns the relationship between stable identities.
+- `NewEvent` rejects an empty ID/name or non-positive capacity.
+- `NewRegistration` rejects an empty event ID or attendee ID.
+- Construction failures return the model zero value and a named error.
+- `RegistrationService` validates before dependency calls, requires an existing event,
+  saves valid registrations once, and returns a zero value after failure.
+- `EventStore` and `RegistrationStore` are separate consumer-owned roles even if a future
+  concrete in-memory store implements both.
 
 ## Progress
 
@@ -71,100 +61,108 @@ name and capacity; the registration owns the relationship between stable identit
 - [x] Step 2: Define and validate the `Registration` model.
 - [x] Step 3: Introduce the registration service and save boundary.
 - [x] Step 4: Require an existing event before registration.
-- [ ] Step 5: Add duplicate and capacity rules in bounded increments.
-- [ ] Step 6: Strengthen the service test suite.
-- [ ] Step 7: Expose behavior through Gin handlers.
-- [ ] Step 8: Register routes and wire the runnable application.
-- [ ] Step 9: Verify the complete system and review its design.
+- [ ] Step 5: Reject duplicate registrations.
+- [ ] Step 6: Reject registrations when an event is full.
+- [ ] Step 7: Strengthen learner-owned service testing.
+- [ ] Step 8: Expose behavior through Gin handlers.
+- [ ] Step 9: Wire and verify the runnable application.
 
-## Completed step 3: Registration service and save boundary
+## Completed service steps
 
-`RegistrationService` now receives a narrow `RegistrationStore`, constructs registrations
-through the model, avoids storage after invalid input, saves valid data exactly once, and
-returns the zero value when saving fails. The supplied focused/full/race/vet/format checks
-passed. Interface wiring and workflow implementation required solution-level guidance,
-so both are reinforced immediately rather than treated as mastered.
+Steps 3–4 established model construction before side effects, a registration writer, an
+event reader, error-first control flow, and observable no-save behavior. All focused/full/
+race/vet/format checks passed. Interface wiring improved from A4 to guided evidence;
+service workflow branches still require a nearer retrieval after A4 help.
 
-## Completed step 4: Require an existing event
+## Current step 5: Reject duplicate registrations
 
 ### Mental model
 
 ```text
-event ID + attendee ID
-          ↓
 model.NewRegistration
-          ↓ valid input
+        ↓ valid
 EventStore.FindEvent
-          ↓ event exists
+        ↓ exists
+RegistrationStore.RegistrationExists
+        ↓ false
 RegistrationStore.SaveRegistration
 ```
 
-The model still owns input validity. The service now coordinates two dependency roles: an
-event reader and a registration writer. A registration must not be persisted for an event
-that does not exist.
+The service owns the ordering. The registration store owns knowledge of relationships
+that have already been persisted.
 
 ### Why it matters
 
-References between records need integrity. Without the existence check, the system could
-store registrations pointing to events that were never created. Separate narrow reader
-and writer contracts keep the service independent of their eventual implementations.
+Without duplicate protection, one attendee could consume multiple capacity slots for the
+same event. The `(eventID, attendeeID)` pair is the business identity of a registration.
 
 ### Scope preflight
 
-- **Retrieved:** model construction, named errors, early returns, and multiple results.
-- **Being retrieved:** interface satisfaction, constructor injection, dependency calls,
-  and failure-first service sequencing after A4 guidance in Step 3.
-- **Introduced with scaffolding:** event lookup through a supplied fake and tests.
-- **New major dimension:** one missing-event branch.
-- **Test ownership:** **supplied** to isolate implementation retrieval from test design.
-- **Deferred:** duplicate detection, capacity, lookup infrastructure failures, context,
-  concurrency, persistence, Gin, HTTP, and learner-authored service cases.
+- **Stable:** model construction and the existing lookup/save path.
+- **Guided and being retrieved:** calling and extending an injected interface.
+- **Introduced:** one duplicate-registration branch.
+- **Test ownership:** **supplied** to isolate service-flow retrieval.
+- **Unchanged:** constructor, service fields, and dependency count.
+- **Deferred:** capacity, concurrent check/save races, persistence, Gin, and learner-owned
+  service cases.
 
-Decision: **pass**. It repeats the weak boundary pattern while adding only one rule.
+Decision: **pass**. One branch is added while all plumbing remains stable.
 
 ### Your task
 
-Work only in `service/registration_service.go`.
+Work only in `service/registration_service.go`. Do not change the supplied tests.
 
-1. Define `ErrEventNotFound` with the lowercase message `"event not found"`.
-2. Add this second consumer-owned interface:
+Define:
 
 ```go
-type EventStore interface {
-	FindEvent(eventID string) (model.Event, bool)
-}
+var ErrAlreadyRegistered = errors.New("attendee already registered")
 ```
 
-3. Make `RegistrationService` store both an `EventStore` and a `RegistrationStore`.
-4. Change its constructor to receive both dependencies in that order.
-5. After successful model construction but before saving, call `FindEvent(eventID)`.
+Add this method to the existing `RegistrationStore` interface:
 
-| Situation | Returned value | Store interaction |
-|---|---|---|
-| model construction fails | zero value and model error | neither lookup nor save |
-| event is missing | zero value and `ErrEventNotFound` | one lookup; no save |
-| event exists | preserve Step 3 behavior | one lookup before one save attempt |
+```go
+RegistrationExists(eventID string, attendeeID string) bool
+```
 
-Do not change the supplied tests. Do not combine the interfaces or implement a concrete
-store. Ignore the returned event value for now; Step 5 will use its capacity.
+After the event-existence check and before saving:
 
-### Start here
+1. Ask `s.registrationStore` whether the `(eventID, attendeeID)` relationship exists.
+2. If it exists, return `model.Registration{}` and `ErrAlreadyRegistered`.
+3. Otherwise continue into the existing save logic.
 
-The first three edits are:
+Required call order:
 
-1. Import `errors`, add `ErrEventNotFound`, and define `EventStore`.
-2. Add the event-store field and constructor parameter by recalling Step 3's wiring.
-3. Insert the `FindEvent` call and missing-event early return before saving.
+| Situation | Find event | Check duplicate | Save |
+|---|---:|---:|---:|
+| invalid model input | 0 | 0 | 0 |
+| missing event | 1 | 0 | 0 |
+| duplicate registration | 1 | 1 | 0 |
+| new registration | 1 | 1 | 1 attempt |
 
-The likely stuck point is constructor wiring: the event store and registration store are
-different roles even if one future concrete type implements both.
+Do not change the constructor or service fields. Do not add capacity logic or implement a
+concrete store.
 
-Run the supplied tests before implementation. Constructor-argument compile failures are
-expected until both dependencies are wired:
+### Gate 1: Compile the contract
+
+1. Add `ErrAlreadyRegistered`.
+2. Add `RegistrationExists` to `RegistrationStore`.
+3. Format and run the focused tests.
 
 ```sh
+gofmt -w 001-event-registration-api/service/registration_service.go
 go -C 001-event-registration-api test ./service -v
 ```
+
+The package should compile. Behavioral failures are expected because `Register` has not
+called the new method yet.
+
+### Gate 2: Implement the behavior
+
+Insert the duplicate query and early return between the successful event lookup and
+`SaveRegistration`. Rerun the focused tests.
+
+The likely stuck point is dependency ownership: use `s.registrationStore`; the event
+store does not own attendee-registration relationships.
 
 ### Completion checks
 
@@ -178,19 +176,19 @@ go -C 001-event-registration-api test -race ./...
 go -C 001-event-registration-api vet ./...
 ```
 
-The step is complete when invalid input causes no dependency calls, a missing event causes
-one lookup and no save, existing events preserve the success/save-failure behavior, and
-all checks pass. Request review and disclose any assistance used.
+The step is complete when all call counts match the table, duplicates return the named
+error and zero value, existing behavior remains intact, and all commands pass. Request
+review and disclose any assistance used.
 
-Checkpoint: why are `EventStore` and `RegistrationStore` two roles even if one future
-in-memory store implements both?
+Checkpoint: why does duplicate detection belong to `RegistrationStore` rather than the
+model or `EventStore`?
 
 ## Standard checks
 
-Run commands from `/Users/Ruffio/Desktop/System Design`:
+Run from `/Users/Ruffio/Desktop/System Design`:
 
 ```sh
-gofmt -w 001-event-registration-api/model/*.go
+gofmt -w 001-event-registration-api/model/*.go 001-event-registration-api/service/*.go
 go -C 001-event-registration-api test ./...
 go -C 001-event-registration-api test -race ./...
 go -C 001-event-registration-api vet ./...
@@ -198,8 +196,6 @@ go -C 001-event-registration-api vet ./...
 
 ## Working agreement
 
-You write the important implementation, tests, and design decisions. Codex scopes each
-exercise in this file, provides current documentation links and supplemental teaching in
-chat, reviews the result, and adjusts the next step based on demonstrated evidence.
-Passing once proves immediate correctness; later retrieval and transfer establish
-mastery.
+You write important implementation, tests, and design decisions. Codex supplies scoped
+tasks, documentation, unfamiliar infrastructure, review, and calibrated guidance.
+Passing once proves immediate correctness; later retrieval and transfer establish mastery.

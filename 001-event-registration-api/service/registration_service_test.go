@@ -10,15 +10,30 @@ import (
 // fakeRegistrationStore records the service's interaction with its store dependency.
 // It is test infrastructure, not the in-memory store the application will eventually use.
 type fakeRegistrationStore struct {
-	saveCalls         int
-	savedRegistration model.Registration
-	saveErr           error
+	existingRegistrations map[model.Registration]struct{}
+	existsCalls           int
+	saveCalls             int
+	savedRegistration     model.Registration
+	saveErr               error
+}
+
+func (s *fakeRegistrationStore) RegistrationExists(eventID string, attendeeID string) bool {
+	s.existsCalls++
+	registration := model.Registration{EventID: eventID, AttendeeID: attendeeID}
+	_, exists := s.existingRegistrations[registration]
+	return exists
 }
 
 func (s *fakeRegistrationStore) SaveRegistration(registration model.Registration) error {
 	s.saveCalls++
 	s.savedRegistration = registration
 	return s.saveErr
+}
+
+func registrationStoreContaining(registration model.Registration) *fakeRegistrationStore {
+	return &fakeRegistrationStore{
+		existingRegistrations: map[model.Registration]struct{}{registration: {}},
+	}
 }
 
 // fakeEventStore records event lookups and returns events configured by each test.
@@ -56,6 +71,9 @@ func TestRegisterSavesValidRegistration(t *testing.T) {
 	if eventStore.findCalls != 1 {
 		t.Fatalf("FindEvent() calls = %d; want 1", eventStore.findCalls)
 	}
+	if registrationStore.existsCalls != 1 {
+		t.Fatalf("RegistrationExists() calls = %d; want 1", registrationStore.existsCalls)
+	}
 	if registrationStore.saveCalls != 1 {
 		t.Fatalf("SaveRegistration() calls = %d; want 1", registrationStore.saveCalls)
 	}
@@ -80,6 +98,9 @@ func TestRegisterRejectsInvalidRegistrationWithoutSaving(t *testing.T) {
 	if eventStore.findCalls != 0 {
 		t.Fatalf("FindEvent() calls = %d; want 0", eventStore.findCalls)
 	}
+	if registrationStore.existsCalls != 0 {
+		t.Fatalf("RegistrationExists() calls = %d; want 0", registrationStore.existsCalls)
+	}
 	if registrationStore.saveCalls != 0 {
 		t.Fatalf("SaveRegistration() calls = %d; want 0", registrationStore.saveCalls)
 	}
@@ -100,6 +121,34 @@ func TestRegisterRejectsMissingEventWithoutSaving(t *testing.T) {
 	}
 	if eventStore.findCalls != 1 {
 		t.Fatalf("FindEvent() calls = %d; want 1", eventStore.findCalls)
+	}
+	if registrationStore.existsCalls != 0 {
+		t.Fatalf("RegistrationExists() calls = %d; want 0", registrationStore.existsCalls)
+	}
+	if registrationStore.saveCalls != 0 {
+		t.Fatalf("SaveRegistration() calls = %d; want 0", registrationStore.saveCalls)
+	}
+}
+
+func TestRegisterRejectsDuplicateRegistrationWithoutSaving(t *testing.T) {
+	eventStore := eventStoreContaining(model.Event{ID: "event-101", Name: "Go Workshop", Capacity: 25})
+	existing := model.Registration{EventID: "event-101", AttendeeID: "attendee-42"}
+	registrationStore := registrationStoreContaining(existing)
+	service := NewRegistrationService(eventStore, registrationStore)
+
+	registration, err := service.Register("event-101", "attendee-42")
+
+	if !errors.Is(err, ErrAlreadyRegistered) {
+		t.Fatalf("Register() error = %v; want ErrAlreadyRegistered", err)
+	}
+	if registration != (model.Registration{}) {
+		t.Fatalf("Register() registration = %+v; want zero value", registration)
+	}
+	if eventStore.findCalls != 1 {
+		t.Fatalf("FindEvent() calls = %d; want 1", eventStore.findCalls)
+	}
+	if registrationStore.existsCalls != 1 {
+		t.Fatalf("RegistrationExists() calls = %d; want 1", registrationStore.existsCalls)
 	}
 	if registrationStore.saveCalls != 0 {
 		t.Fatalf("SaveRegistration() calls = %d; want 0", registrationStore.saveCalls)
@@ -122,6 +171,9 @@ func TestRegisterReturnsSaveFailure(t *testing.T) {
 	}
 	if eventStore.findCalls != 1 {
 		t.Fatalf("FindEvent() calls = %d; want 1", eventStore.findCalls)
+	}
+	if registrationStore.existsCalls != 1 {
+		t.Fatalf("RegistrationExists() calls = %d; want 1", registrationStore.existsCalls)
 	}
 	if registrationStore.saveCalls != 1 {
 		t.Fatalf("SaveRegistration() calls = %d; want 1", registrationStore.saveCalls)
