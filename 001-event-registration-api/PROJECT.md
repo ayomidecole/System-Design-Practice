@@ -23,6 +23,26 @@ model         defines stable business data and invariants
 Dependencies point toward business concepts. The model package must not know about Gin,
 JSON requests, HTTP status codes, or storage details.
 
+## Code organization
+
+Go organizes encapsulation primarily by package; files within one folder compile together
+as that package. We will still keep cohesive concepts in clearly named individual files:
+
+```text
+model/event.go                    Event and its construction rules
+model/registration.go             Registration data
+service/registration_service.go   Registration workflow and store coordination
+handler/event_handler.go          Event HTTP translation
+handler/registration_handler.go   Registration HTTP translation
+main.go                           Dependency construction and server startup
+```
+
+`NewEvent` belongs beside `Event` because it creates one valid model and protects that
+model's construction invariant. A service will coordinate a use case across models and
+dependencies—for example, loading an event, detecting a duplicate registration, checking
+capacity, and saving the registration. We will not use catch-all files such as `models.go`
+or `services.go`.
+
 ## Project behavior
 
 The completed API will:
@@ -40,11 +60,12 @@ not part of this project.
 ## Project steps
 
 1. Define and validate the `Event` model.
-2. Define registrations and implement the registration service.
-3. Strengthen the service test suite.
-4. Expose the behavior through Gin handlers.
-5. Register routes and wire the runnable application.
-6. Verify the complete system and review its design.
+2. Define the `Registration` model in its own file.
+3. Implement the registration service in its own package and file.
+4. Strengthen the service test suite.
+5. Expose the behavior through Gin handlers.
+6. Register routes and wire the runnable application.
+7. Verify the complete system and review its design.
 
 Only the current step is assigned in detail. This file will be updated after each review.
 
@@ -58,6 +79,8 @@ Create a stable business type and protect its construction rules at the model bo
 
 Go has no special constructor syntax. A function named `NewEvent` is a convention that
 lets callers request a valid `Event` while receiving an error when construction fails.
+It is model construction, not an application service: it neither coordinates a workflow
+nor calls another component.
 
 ### Why it matters
 
@@ -123,11 +146,11 @@ The first three edits are:
 2. Declare the `Event` struct.
 3. Add `NewEvent`, validate one condition at a time, then construct the successful value.
 
-Run the supplied tests before and after implementing the model:
+Run the supplied tests from the workspace root
+(`/Users/Ruffio/Desktop/System Design`) before and after implementing the model:
 
 ```sh
-cd 001-event-registration-api
-go test ./model -v
+go -C 001-event-registration-api test ./model -v
 ```
 
 The initial compile failure is expected because the test describes code you have not
@@ -142,13 +165,13 @@ written yet.
 
 ### Completion checks
 
-Run from `001-event-registration-api`:
+Run from the workspace root (`/Users/Ruffio/Desktop/System Design`):
 
 ```sh
-gofmt -w model/event.go
-go test ./model -v
-go test ./...
-go vet ./...
+gofmt -w 001-event-registration-api/model/event.go
+go -C 001-event-registration-api test ./model -v
+go -C 001-event-registration-api test ./...
+go -C 001-event-registration-api vet ./...
 ```
 
 The step is complete when:
@@ -160,4 +183,3 @@ The step is complete when:
 
 When finished, ask for a code review and disclose any hints or solution help used. During
 review, be ready to explain why HTTP request tags do not belong on this model yet.
-
