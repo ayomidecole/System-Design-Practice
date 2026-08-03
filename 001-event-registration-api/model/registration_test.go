@@ -19,7 +19,6 @@ func TestNewRegistrationReturnsValidRegistration(t *testing.T) {
 	}
 }
 
-
 func TestEmptyEventIDReturnsInvalidRegistration(t *testing.T) {
 	registration, err := NewRegistration("", "attendee-42")
 
@@ -30,7 +29,7 @@ func TestEmptyEventIDReturnsInvalidRegistration(t *testing.T) {
 	if registration != (Registration{}) {
 		t.Fatalf("expected an empty registration, got %+v", registration)
 	}
-	
+
 }
 func TestEmptyAttendeeIDReturnsInvalidRegistration(t *testing.T) {
 	registration, err := NewRegistration("event-101", "")
@@ -42,5 +41,5 @@ func TestEmptyAttendeeIDReturnsInvalidRegistration(t *testing.T) {
 	if registration != (Registration{}) {
 		t.Fatalf("expected an empty registration, got %+v", registration)
 	}
-	
+
 }

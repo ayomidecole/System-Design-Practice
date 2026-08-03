@@ -2,9 +2,12 @@
 
 ## Goal
 
-Build a small, runnable Go API for creating events and registering attendees. The project
-is the first complete-system practice: you will author its models, services, tests, Gin
-handlers, and application wiring one step at a time.
+Build a small, runnable Go API for creating events and registering attendees. This is
+the first complete-system practice project: models, services, tests, Gin handlers, and
+application wiring will be added in deliberately small steps.
+
+Detailed instructions for the active step remain in this file. Documentation links and
+supplemental teaching explanations are provided in the Codex chat for easier access.
 
 ## System mental model
 
@@ -25,285 +28,178 @@ JSON requests, HTTP status codes, or storage details.
 
 ## Code organization
 
-Go organizes encapsulation primarily by package; files within one folder compile together
-as that package. We will still keep cohesive concepts in clearly named individual files:
+Go organizes encapsulation primarily by package; files within one folder compile
+together. Cohesive responsibilities still get clearly named files:
 
 ```text
 model/event.go                    Event and its construction rules
-model/registration.go             Registration data
+model/registration.go             Registration and its construction rules
 service/registration_service.go   Registration workflow and store coordination
 handler/event_handler.go          Event HTTP translation
 handler/registration_handler.go   Registration HTTP translation
 main.go                           Dependency construction and server startup
 ```
 
-`NewEvent` belongs beside `Event` because it creates one valid model and protects that
-model's construction invariant. A service will coordinate a use case across models and
-dependencies—for example, loading an event, detecting a duplicate registration, checking
-capacity, and saving the registration. We will not use catch-all files such as `models.go`
-or `services.go`.
+Model constructors protect model invariants. Services coordinate workflows across
+models and dependencies. Handlers translate transport-specific inputs and outputs.
 
 ## Project behavior
 
 The completed API will:
 
-- create an event with a fixed attendee capacity;
-- retrieve an event;
+- create and retrieve an event with a fixed attendee capacity;
 - register an attendee for an event;
 - reject invalid events, missing events, duplicate registrations, and full events;
 - expose documented JSON and HTTP contracts;
-- run locally and have automated service and handler tests.
+- run locally with automated service and handler tests.
 
 PostgreSQL, authentication, payments, queues, caching, and distributed coordination are
-not part of this project.
+outside this project's scope.
 
-## Project steps
+## Model contracts
 
-1. Define and validate the `Event` model.
-2. Define the `Registration` model in its own file.
-3. Implement the registration service in its own package and file.
-4. Strengthen the service test suite.
-5. Expose the behavior through Gin handlers.
-6. Register routes and wire the runnable application.
-7. Verify the complete system and review its design.
+`NewEvent` rejects an empty ID, empty name, or non-positive capacity. `NewRegistration`
+rejects an empty event ID or attendee ID. Construction failures return the model's zero
+value and a named error.
 
-Only the current step is assigned in detail. This file will be updated after each review.
+A registration stores `EventID` rather than embedding an `Event`. The event owns its
+name and capacity; the registration owns the relationship between stable identities.
 
----
+## Progress
 
-## Completed step 1: Define the Event model
+- [x] Step 1: Define and validate the `Event` model.
+- [x] Step 2: Define and validate the `Registration` model.
+- [x] Step 3: Introduce the registration service and save boundary.
+- [x] Step 4: Require an existing event before registration.
+- [ ] Step 5: Add duplicate and capacity rules in bounded increments.
+- [ ] Step 6: Strengthen the service test suite.
+- [ ] Step 7: Expose behavior through Gin handlers.
+- [ ] Step 8: Register routes and wire the runnable application.
+- [ ] Step 9: Verify the complete system and review its design.
 
-### Concept
+## Completed step 3: Registration service and save boundary
 
-Create a stable business type and protect its construction rules at the model boundary.
+`RegistrationService` now receives a narrow `RegistrationStore`, constructs registrations
+through the model, avoids storage after invalid input, saves valid data exactly once, and
+returns the zero value when saving fails. The supplied focused/full/race/vet/format checks
+passed. Interface wiring and workflow implementation required solution-level guidance,
+so both are reinforced immediately rather than treated as mastered.
 
-Go has no special constructor syntax. A function named `NewEvent` is a convention that
-lets callers request a valid `Event` while receiving an error when construction fails.
-It is model construction, not an application service: it neither coordinates a workflow
-nor calls another component.
+## Completed step 4: Require an existing event
+
+### Mental model
+
+```text
+event ID + attendee ID
+          ↓
+model.NewRegistration
+          ↓ valid input
+EventStore.FindEvent
+          ↓ event exists
+RegistrationStore.SaveRegistration
+```
+
+The model still owns input validity. The service now coordinates two dependency roles: an
+event reader and a registration writer. A registration must not be persisted for an event
+that does not exist.
 
 ### Why it matters
 
-If every handler or service constructs events differently, invalid state can enter the
-system through multiple paths. A single constructor gives the system one contract for a
-valid event without coupling that rule to HTTP or storage.
-
-### Your task
-
-Work only in `model/event.go`.
-
-Define these exported errors with `errors.New`:
-
-- `ErrInvalidEventID`
-- `ErrInvalidEventName`
-- `ErrInvalidCapacity`
-
-Define an exported `Event` struct with:
-
-- `ID string`
-- `Name string`
-- `Capacity int`
-
-Implement:
-
-```go
-func NewEvent(id string, name string, capacity int) (Event, error)
-```
-
-Apply this contract:
-
-| Input | Result |
-|---|---|
-| empty `id` | `Event{}` and `ErrInvalidEventID` |
-| empty `name` | `Event{}` and `ErrInvalidEventName` |
-| `capacity <= 0` | `Event{}` and `ErrInvalidCapacity` |
-| all fields valid | populated `Event` and `nil` |
-
-Assume IDs and names containing non-empty text are otherwise valid. Trimming, length
-limits, generated IDs, and timestamps are deferred.
+References between records need integrity. Without the existence check, the system could
+store registrations pointing to events that were never created. Separate narrow reader
+and writer contracts keep the service independent of their eventual implementations.
 
 ### Scope preflight
 
-- **Demonstrated:** Go structs, exported fields, branches, early error returns, multiple
-  return values, error comparison, and zero values.
-- **Being retrieved:** translate a validation contract into a constructor and return a
-  complete struct only after validation succeeds.
-- **New responsibility:** the model package owns stable business data and construction
-  invariants while remaining independent of HTTP and storage.
-- **Tests:** supplied because this is the first boundary in the new workspace. You will
-  take increasing test ownership in later steps.
-- **Deferred:** registration rules, stores, interfaces, Gin, JSON, concurrency,
-  persistence, configuration, and server startup.
+- **Retrieved:** model construction, named errors, early returns, and multiple results.
+- **Being retrieved:** interface satisfaction, constructor injection, dependency calls,
+  and failure-first service sequencing after A4 guidance in Step 3.
+- **Introduced with scaffolding:** event lookup through a supplied fake and tests.
+- **New major dimension:** one missing-event branch.
+- **Test ownership:** **supplied** to isolate implementation retrieval from test design.
+- **Deferred:** duplicate detection, capacity, lookup infrastructure failures, context,
+  concurrency, persistence, Gin, HTTP, and learner-authored service cases.
 
-Decision: **pass**. The package-ownership lesson is the only new dimension; the Go
-operations are established.
+Decision: **pass**. It repeats the weak boundary pattern while adding only one rule.
+
+### Your task
+
+Work only in `service/registration_service.go`.
+
+1. Define `ErrEventNotFound` with the lowercase message `"event not found"`.
+2. Add this second consumer-owned interface:
+
+```go
+type EventStore interface {
+	FindEvent(eventID string) (model.Event, bool)
+}
+```
+
+3. Make `RegistrationService` store both an `EventStore` and a `RegistrationStore`.
+4. Change its constructor to receive both dependencies in that order.
+5. After successful model construction but before saving, call `FindEvent(eventID)`.
+
+| Situation | Returned value | Store interaction |
+|---|---|---|
+| model construction fails | zero value and model error | neither lookup nor save |
+| event is missing | zero value and `ErrEventNotFound` | one lookup; no save |
+| event exists | preserve Step 3 behavior | one lookup before one save attempt |
+
+Do not change the supplied tests. Do not combine the interfaces or implement a concrete
+store. Ignore the returned event value for now; Step 5 will use its capacity.
 
 ### Start here
 
 The first three edits are:
 
-1. Import `errors` and declare the three error values.
-2. Declare the `Event` struct.
-3. Add `NewEvent`, validate one condition at a time, then construct the successful value.
+1. Import `errors`, add `ErrEventNotFound`, and define `EventStore`.
+2. Add the event-store field and constructor parameter by recalling Step 3's wiring.
+3. Insert the `FindEvent` call and missing-event early return before saving.
 
-Run the supplied tests from the workspace root
-(`/Users/Ruffio/Desktop/System Design`) before and after implementing the model:
+The likely stuck point is constructor wiring: the event store and registration store are
+different roles even if one future concrete type implements both.
+
+Run the supplied tests before implementation. Constructor-argument compile failures are
+expected until both dependencies are wired:
 
 ```sh
-go -C 001-event-registration-api test ./model -v
+go -C 001-event-registration-api test ./service -v
 ```
-
-The initial compile failure is expected because the test describes code you have not
-written yet.
-
-### Documentation
-
-- [A Tour of Go: structs](https://go.dev/tour/moretypes/2)
-- [A Tour of Go: multiple results](https://go.dev/tour/basics/6)
-- [`errors.New`](https://pkg.go.dev/errors#New)
-- [Go: organizing a module](https://go.dev/doc/modules/layout)
 
 ### Completion checks
 
-Run from the workspace root (`/Users/Ruffio/Desktop/System Design`):
+Run from `/Users/Ruffio/Desktop/System Design`:
 
 ```sh
-gofmt -w 001-event-registration-api/model/event.go
-go -C 001-event-registration-api test ./model -v
+gofmt -w 001-event-registration-api/service/registration_service.go
+go -C 001-event-registration-api test ./service -v
 go -C 001-event-registration-api test ./...
+go -C 001-event-registration-api test -race ./...
 go -C 001-event-registration-api vet ./...
 ```
 
-The step is complete when:
+The step is complete when invalid input causes no dependency calls, a missing event causes
+one lookup and no save, existing events preserve the success/save-failure behavior, and
+all checks pass. Request review and disclose any assistance used.
 
-- all invalid inputs return the documented named error and `Event{}`;
-- a valid input returns every field and a `nil` error;
-- the model has no Gin, JSON, HTTP, or storage dependency;
-- all completion commands pass.
+Checkpoint: why are `EventStore` and `RegistrationStore` two roles even if one future
+in-memory store implements both?
 
-When finished, ask for a code review and disclose any hints or solution help used. During
-review, be ready to explain why HTTP request tags do not belong on this model yet.
+## Standard checks
 
----
-
-## Current step 2: Define the Registration model
-
-### Concept
-
-Retrieve model construction with less scaffolding and represent a relationship between
-two business concepts using stable identity.
-
-A registration belongs to an event, but it does not need to contain a copy of the entire
-`Event`. It stores the event ID and attendee ID needed by later service and store code.
-
-### Why it matters
-
-Embedding an `Event` copy inside every registration would duplicate event name and
-capacity data. Those copies could become stale when the event changes. Referencing the
-event by ID keeps ownership clear: the event record owns event data, while the
-registration records the relationship.
-
-### Your task
-
-Work only in:
-
-- `model/registration.go`
-- `model/registration_test.go`
-
-In `registration.go`:
-
-1. Define `ErrInvalidAttendeeID` with a lowercase `errors.New` message.
-2. Define an exported `Registration` struct with `EventID string` and
-   `AttendeeID string`.
-3. Implement:
-
-```go
-func NewRegistration(eventID string, attendeeID string) (Registration, error)
-```
-
-Apply this contract:
-
-| Input | Result |
-|---|---|
-| empty `eventID` | `Registration{}` and the existing `ErrInvalidEventID` |
-| empty `attendeeID` | `Registration{}` and `ErrInvalidAttendeeID` |
-| both IDs valid | populated `Registration` and `nil` |
-
-Reuse `ErrInvalidEventID`; do not create a second error for the same invalid event-ID
-concept.
-
-In `registration_test.go`, keep the supplied successful-construction test and add two
-separate tests:
-
-- empty event ID returns `ErrInvalidEventID` and `Registration{}`;
-- empty attendee ID returns `ErrInvalidAttendeeID` and `Registration{}`.
-
-Use `errors.Is` for named errors. Choose the two test names and assertion messages
-yourself. Check both the error and returned registration in each invalid case.
-
-### Scope preflight
-
-- **Guided and being retrieved:** model construction and invariant ownership after the
-  structurally scaffolded Event model.
-- **Retrieved:** structs, named errors, early returns, zero values, multiple results, and
-  individual behavioral test assertions.
-- **Guided mechanics:** the Go test harness; a working starter test is supplied.
-- **New major dimensions:** none. Referencing another model by ID is explained above and
-  does not introduce a runtime boundary.
-- **Test ownership:** **starter plus learner cases** because the harness is established
-  and selecting/asserting the two invalid partitions provides fresh test-design evidence.
-- **Deferred:** service workflows, stores, duplicate detection, capacity decisions, Gin,
-  concurrency, and persistence.
-
-Decision: **pass**. Reduced model scaffolding and increased test ownership are retrieval
-of prior capabilities, not simultaneous new boundaries.
-
-### Start here
-
-The first three edits are:
-
-1. Add the attendee error and `Registration` struct in `registration.go`.
-2. Implement `NewRegistration` and make the supplied successful test pass.
-3. Add the two invalid-input tests, then run the focused suite again.
-
-The likely stuck point is error ownership: an empty event ID should reuse
-`ErrInvalidEventID` from `event.go`, while an empty attendee ID needs its own error.
-
-Run the starting test from the workspace root:
+Run commands from `/Users/Ruffio/Desktop/System Design`:
 
 ```sh
-go -C 001-event-registration-api test ./model -v
-```
-
-The initial compile failure is expected because the starter test references the model you
-have not written yet.
-
-### Documentation
-
-- [A Tour of Go: structs](https://go.dev/tour/moretypes/2)
-- [`errors.New`](https://pkg.go.dev/errors#New)
-- [`errors.Is`](https://pkg.go.dev/errors#Is)
-- [Go tutorial: add a test](https://go.dev/doc/tutorial/add-a-test)
-
-### Completion checks
-
-Run from the workspace root:
-
-```sh
-gofmt -w 001-event-registration-api/model/registration.go 001-event-registration-api/model/registration_test.go
-go -C 001-event-registration-api test ./model -v
+gofmt -w 001-event-registration-api/model/*.go
 go -C 001-event-registration-api test ./...
+go -C 001-event-registration-api test -race ./...
 go -C 001-event-registration-api vet ./...
 ```
 
-The step is complete when:
+## Working agreement
 
-- the successful constructor returns both IDs and a `nil` error;
-- each invalid input returns its documented named error and `Registration{}`;
-- the two invalid cases are protected by learner-authored tests;
-- registration code remains independent of service, HTTP, and storage concerns;
-- all completion commands pass.
-
-When finished, ask for a code review and disclose any hints or solution help used. During
-review, be ready to explain why `Registration` stores `EventID` instead of embedding an
-`Event` value.
+You write the important implementation, tests, and design decisions. Codex scopes each
+exercise in this file, provides current documentation links and supplemental teaching in
+chat, reviews the result, and adjusts the next step based on demonstrated evidence.
+Passing once proves immediate correctness; later retrieval and transfer establish
+mastery.
