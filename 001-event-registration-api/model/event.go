@@ -3,9 +3,9 @@ package model
 import "errors"
 
 var (
-	ErrInvalidEventID   = errors.New("Invalid Event ID")
-	ErrInvalidEventName = errors.New("Invalid Event Name")
-	ErrInvalidCapacity  = errors.New("Invalid Capacity")
+	ErrInvalidEventID   = errors.New("invalid event ID")
+	ErrInvalidEventName = errors.New("invalid event name")
+	ErrInvalidCapacity  = errors.New("invalid capacity")
 )
 
 type Event struct {
